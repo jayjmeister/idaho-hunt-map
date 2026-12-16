@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Idaho hunt map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121814);--panel:light-dark(#f6f5f1,#1a221d);--ink:light-dark(#18201b,#e9eee9);--mute:light-dark(#5b665f,#9fb0a5);--line:light-dark(#d9dcd4,#2d3a32);--forest:#1f3a2b;--orange:#ff6a13;--pub:#2f7d4a;--pvt:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+a{color:light-dark(#b8480a,#ff8a45)}
+button,select,input{font:inherit;font-size:16px}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--forest);color:#fff;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px 14px}
+header h1{font-size:28px;margin-right:auto}
+header h1 b{color:var(--orange)}
+header form{display:flex;gap:6px}
+header input,header select{height:44px;border-radius:8px;border:0;padding:0 10px;background:#fff;color:#18201b}
+header input{width:110px}
+.btn{height:44px;padding:0 14px;border-radius:8px;border:0;background:var(--orange);color:#1a0d00;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:inherit;border:1px solid var(--line)}
+header .btn.ghost{border-color:#ffffff66;color:#fff}
+</style>
+<header>
+  <h1>Idaho <b>hunt</b> map</h1>
+  <form id="unitForm"><input id="unitIn" placeholder="Unit #" aria-label="Go to game management unit" autocomplete="off"><button class="btn" type="submit">Go</button></form>
+  <select id="species" aria-label="Species">
+    <option value="elk">Elk</option><option value="deer">Deer</option><option value="pronghorn">Pronghorn</option><option value="bear">Black bear</option><option value="turkey">Turkey</option><option value="moose">Moose / sheep / goat</option><option value="lion">Mountain lion / wolf</option><option value="birds">Upland birds / waterfowl</option>
+  </select>
+  <button class="btn ghost" id="locBtn" type="button">My location</button>
+</header>
+
+<style>
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
+#map{min-height:0;background:#cfd6cc}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;height:48px;background:none;border:0;color:var(--mute);font-weight:600;cursor:pointer;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--orange)}
+.pane{overflow-y:auto;padding:16px;flex:1}
+.pane[hidden]{display:none}
+.pane h2{font-size:26px;margin-bottom:8px}
+.pane h3{font-size:19px;margin:18px 0 6px}
+.mute{color:var(--mute);font-size:14px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+.own{display:flex;gap:10px;align-items:center}
+.own i{width:14px;height:14px;border-radius:50%;flex:none}
+.pub i{background:var(--pub)}.pvt i{background:var(--pvt)}.unk i{background:#999}
+.big{font-family:"Barlow Condensed",sans-serif;font-size:34px;font-weight:700;line-height:1}
+ul{padding-left:20px;margin:6px 0}
+li{margin:3px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:light-dark(#fff1e8,#3a2414);border:1px solid light-dark(#ffc9a6,#6b3a17);border-radius:999px;padding:3px 10px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.dates div{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.dates b{font-weight:600}
+.legend span{display:inline-flex;align-items:center;gap:6px;margin:2px 10px 2px 0;font-size:14px}
+.legend i{width:16px;height:12px;border:1px solid #0003;display:inline-block}
+.warn{border-left:4px solid var(--orange)}
+.gmu-label{background:none;border:0;box-shadow:none;font:700 13px "Barlow Condensed",sans-serif;color:#1f3a2b;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.gmu-label::before{display:none}
+@media(max-width:800px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 46vh}aside{border-left:0;border-top:1px solid var(--line)}header h1{font-size:24px;width:100%}}
+</style>
+<main>
+  <div id="map" role="application" aria-label="Map of Idaho hunting units"></div>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-spot" aria-selected="true" data-p="spot">Spot</button>
+      <button role="tab" id="t-tags" aria-selected="false" data-p="tags">Tags</button>
+      <button role="tab" id="t-dates" aria-selected="false" data-p="dates">Dates</button>
+      <button role="tab" id="t-saved" aria-selected="false" data-p="saved">Saved</button>
+    </div>
+    <section class="pane" id="p-spot">
+      <h2>Tap anywhere on the map</h2>
+      <p>You'll get the land manager (public or private), the game management unit and elk zone, controlled hunt areas at that spot, and the tags you need for the species picked above.</p>
+      <div class="card legend"><b>Land ownership colors</b><br>
+        <span><i style="background:#fee67a"></i>BLM</span><span><i style="background:#cdebc5"></i>Forest Service</span><span><i style="background:#9ec2e6"></i>State</span><span><i style="background:#f6c48f"></i>Fish &amp; Wildlife Svc</span><span><i style="background:#d2b4e0"></i>Park Service</span><span><i style="background:#f4f4f4"></i>Private / unknown</span>
+        <p class="mute">Colors are approximate. The spot lookup gives the exact manager.</p>
+      </div>
+      <p class="mute" id="loadMsg">Loading unit boundaries…</p>
+    </section>
+    <section class="pane" id="p-tags" hidden></section>
+    <section class="pane" id="p-dates" hidden>
+      <h2>Key dates for 2027</h2>
+      <p class="card warn">Today's date matters here: <b>2027 deer and elk season dates aren't set yet.</b> The Fish and Game Commission sets them in March 2027. Until then, unit links show the 2026 rules.</p>
+      <div class="dates" id="dateList"></div>
+    </section>
+    <section class="pane" id="p-saved" hidden>
+      <h2>Saved spots</h2>
+      <p class="mute">Saved in this browser only.</p>
+      <div id="savedList"></div>
+    </section>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const GMU='https://services.arcgis.com/FjJI5xHF2dUPVrgK/ArcGIS/rest/services/GameManagementUnits/FeatureServer/0/query';
+const CH='https://services.arcgis.com/FjJI5xHF2dUPVrgK/ArcGIS/rest/services/ControlledHunts_All/FeatureServer/0/query';
+const SMA_HOSTS=['https://gis.blm.gov/arcgis/rest/services','https://gis.blm.gov/natl/rest/services'];
+const HP='https://idfg.idaho.gov/ifwis/huntplanner/';
+
+const SPECIES={
+ elk:{name:'Elk',re:/elk/i,need:['Idaho hunting license','Elk zone tag: pick ONE zone and either an A tag or a B tag','Or a controlled hunt tag (drawn)','Archery or muzzleloader permit for weapon-restricted seasons'],note:'Most zones have an A tag (more archery and muzzleloader time) and a B tag (more rifle time). Some zones cap tag numbers and sell out. The elk zone for each unit is shown when you tap the map.'},
+ deer:{name:'Deer',re:/deer/i,need:['Idaho hunting license','General deer tag (mule deer or whitetail general seasons)','White-tailed deer tag for whitetail-only seasons (mainly north Idaho)','Or a controlled hunt tag (drawn)'],note:'Residents buy general deer tags in July, after the controlled hunt drawing. Nonresidents get general deer tags through the December draw.'},
+ pronghorn:{name:'Pronghorn',re:/pronghorn|antelope/i,need:['Idaho hunting license','Pronghorn tag, mostly through controlled hunts (May 1 to June 5 application)','Archery permit for archery-only seasons'],note:'Most pronghorn hunting is by draw. Check the unit for any general archery opportunity.'},
+ bear:{name:'Black bear',re:/bear/i,need:['Idaho hunting license','General black bear tag (sold over the counter from Dec 1)','Spring controlled hunts: apply Jan 15 to Feb 15','Bait or hound hunting needs extra permits'],note:'Bear seasons, baiting and hound rules vary by unit.'},
+ turkey:{name:'Turkey',re:/turkey/i,need:['Idaho hunting license','General turkey tag (spring and/or fall)','Spring controlled hunts: apply Feb 1 to Mar 1'],note:'Upland and turkey seasons for 2026 and 2027 were set in January 2026.'},
+ moose:{name:'Moose / sheep / goat',re:/moose|sheep|goat/i,need:['Idaho hunting license','Controlled hunt tag only (apply April 1 to 30)','You may apply for only one of the three species each year'],note:'Applying for these makes you ineligible for most deer, elk and pronghorn controlled hunt drawings that year. Pay the tag fee with the application.'},
+ lion:{name:'Mountain lion / wolf',re:/lion|wolf/i,need:['Idaho hunting license','Mountain lion tag or gray wolf tag (sold over the counter from Dec 1)'],note:'Lion and wolf seasons run July 2026 to June 2027. Rules vary by unit and wolf zone.'},
+ birds:{name:'Upland birds / waterfowl',re:/swan|sage/i,need:['Idaho hunting license','Waterfowl: Idaho migratory bird permit and a federal duck stamp','Pheasants on some WMAs need a WMA upland game bird permit','Sage-grouse and sharp-tailed grouse have their own permit'],note:'Bird seasons are set by area, not by game management unit. See the upland and migratory bird rules.'}
+};
+const ALWAYS=['Hunter education certificate if born on or after Jan 1, 1975','Archery-only seasons also need an archery education certificate'];
+
+const DATES=[
+ ['Dec 1, 2026','2027 licenses and over-the-counter tags (bear, lion, turkey, wolf) on sale'],
+ ['Dec 5–15, 2026','Nonresident general deer and elk tag draw. <b>Closes today, Dec 15.</b>'],
+ ['Dec 16–Jan 5','Public comment on 2027–28 moose, sheep and goat seasons'],
+ ['Jan 15–Feb 15','Spring black bear controlled hunt applications'],
+ ['Jan–Mar 2027','Public comment on 2027–28 deer and elk season proposals'],
+ ['Feb 1–Mar 1','Spring turkey controlled hunt applications'],
+ ['Mar 2027','Commission sets 2027–28 deer, elk, pronghorn, bear seasons'],
+ ['Apr 1–30','Moose, bighorn sheep, mountain goat applications'],
+ ['May 1–Jun 5','Deer, elk, pronghorn, fall bear, fall turkey controlled hunt applications'],
+ ['Jul 2027','Resident general deer and elk tags go on sale, after the draw'],
+ ['Aug 5–15','Second drawing for leftover deer, elk, pronghorn and bear hunts']
+];
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const store={get(){try{return JSON.parse(localStorage.getItem('idhunt.spots')||'[]')}catch(e){return[]}},set(v){try{localStorage.setItem('idhunt.spots',JSON.stringify(v))}catch(e){}}};
+let species='elk';
+try{species=localStorage.getItem('idhunt.species')||'elk'}catch(e){}
+if(!SPECIES[species])species='elk';
+$('species').value=species;
+
+// Map
+const map=L.map('map',{zoomControl:true}).setView([45.0,-114.6],6);
+const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
+const base={
+ 'Topo':L.tileLayer(esri+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, USGS, NOAA'}),
+ 'USGS topo':L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'USGS'}),
+ 'Satellite':L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar'})
+};
+base['Topo'].addTo(map);
+let smaHost=0;
+const smaUrl=()=>SMA_HOSTS[smaHost]+'/lands/BLM_Natl_SMA_Cached_with_PriUnk/MapServer/tile/{z}/{y}/{x}';
+const land=L.tileLayer(smaUrl(),{maxNativeZoom:14,maxZoom:19,opacity:.55,attribution:'BLM Surface Management Agency'});
+let tileErr=0;
+land.on('tileerror',()=>{if(++tileErr===6&&smaHost===0){smaHost=1;land.setUrl(smaUrl())}});
+land.addTo(map);
+const gmuLayer=L.geoJSON(null,{style:{color:'#1f3a2b',weight:1.6,fill:true,fillOpacity:0,opacity:.9},interactive:false}).addTo(map);
+L.control.layers(base,{'Land ownership':land,'Game units':gmuLayer},{position:'topright'}).addTo(map);
+
+const gmuByName={};
+let selected=null;
+function q(url,params){
+  return fetch(url+'?'+new URLSearchParams(params)).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(j=>{if(j.error)throw Error(j.error.message||'Service error');return j});
+}
+const pt=(ll,fields)=>({geometry:ll.lng+','+ll.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:false,f:'json'});
+
+q(GMU,{where:'1=1',outFields:'NAME,Elk_Zone',outSR:4326,f:'geojson',maxAllowableOffset:0.002,geometryPrecision:5}).then(gj=>{
+  gmuLayer.addData(gj);
+  gmuLayer.eachLayer(l=>{
+    const n=l.feature.properties.NAME;gmuByName[String(n).toUpperCase()]=l;
+    l.bindTooltip(String(n),{permanent:true,direction:'center',className:'gmu-label'});
+  });
+  labelToggle();
+  $('loadMsg').textContent=Object.keys(gmuByName).length+' units loaded from Idaho Fish and Game.';
+}).catch(e=>{$('loadMsg').textContent='Could not load unit boundaries ('+e.message+'). Open this file in a regular browser with internet access.'});
+function labelToggle(){const show=map.getZoom()>=7;gmuLayer.eachLayer(l=>{const t=l.getTooltip();if(t){show?l.openTooltip():l.closeTooltip()}})}
+map.on('zoomend',labelToggle);
+
+function highlight(name){
+  if(selected)selected.setStyle({weight:1.6,fillOpacity:0,color:'#1f3a2b'});
+  selected=gmuByName[String(name||'').toUpperCase()]||null;
+  if(selected){selected.setStyle({weight:4,color:'#ff6a13',fillColor:'#ff6a13',fillOpacity:.08});selected.bringToFront()}
+}
+
+$('unitForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const n=$('unitIn').value.trim().toUpperCase();
+  const l=gmuByName[n];
+  if(!l){$('unitIn').value='';$('unitIn').placeholder='No unit '+n.slice(0,4);return}
+  map.fitBounds(l.getBounds(),{padding:[20,20]});
+  const c=l.getBounds().getCenter();
+  inspect(c);
+});
+
+// Tabs
+function tab(p){document.querySelectorAll('.tabs button').forEach(b=>{const on=b.dataset.p===p;b.setAttribute('aria-selected',on);$('p-'+b.dataset.p).hidden=!on})}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.p)));
+
+// Tag guide
+function renderTags(){
+  const s=SPECIES[species];
+  $('p-tags').innerHTML='<h2>'+esc(s.name)+': what to buy</h2><div class="card"><ul>'+s.need.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div><p>'+esc(s.note)+'</p><h3>Everyone</h3><ul>'+ALWAYS.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="row"><a class="btn" href="https://idfg.idaho.gov/rules/big-game" target="_blank" rel="noopener">Big game rules</a><a class="btn ghost" href="https://idfg.idaho.gov/licenses" target="_blank" rel="noopener">Licenses &amp; tags</a></div><p class="mute">A summary to get you started. The official seasons and rules brochure is the legal reference.</p>';
+}
+$('species').addEventListener('change',e=>{species=e.target.value;try{localStorage.setItem('idhunt.species',species)}catch(err){}renderTags();if(last)inspect(last.ll,true)});
+renderTags();
+$('dateList').innerHTML=DATES.map(d=>'<div><b>'+esc(d[0])+'</b><span>'+d[1]+'</span></div>').join('');
+
+// Links stored in the GMU layer as HTML: keep only IDFG https links, as text
+function links(html){
+  if(!html)return'';
+  const d=new DOMParser().parseFromString(String(html),'text/html');
+  const a=[...d.querySelectorAll('a')].map(x=>({t:x.textContent.trim(),h:(x.getAttribute('href')||'').replace(/"+$/,'')})).filter(x=>/^https:\/\/idfg\.idaho\.gov\//.test(x.h));
+  if(!a.length)return '<li>'+esc(d.body.textContent.trim())+'</li>';
+  return a.map(x=>'<li><a href="'+esc(x.h)+'" target="_blank" rel="noopener">'+esc(x.t)+'</a></li>').join('');
+}
+
+// Land manager
+const AG={BLM:'Bureau of Land Management',USFS:'US Forest Service',FS:'US Forest Service',NPS:'National Park Service',FWS:'US Fish & Wildlife Service',USFW:'US Fish & Wildlife Service',BOR:'Bureau of Reclamation',USBR:'Bureau of Reclamation',DOD:'Department of Defense',BIA:'Bureau of Indian Affairs',ST:'State of Idaho',STATE:'State of Idaho',LG:'Local government',PVT:'Private',PRI:'Private',UND:'Unknown / private',OTHFE:'Other federal'};
+function landInfo(attrs){
+  const k=Object.keys(attrs);
+  const pick=re=>{const f=k.find(x=>re.test(x));return f?String(attrs[f]??'').trim():''};
+  const code=pick(/AGENCY_CODE|ADMIN_AGENCY|AGNCY/i)||pick(/AGENCY/i);
+  const unit=pick(/UNIT_NAME/i);
+  const name=AG[code.toUpperCase()]||code||'Unknown';
+  let cls='pub',verdict='Public land. Generally open to hunting, but check for closures, refuges and posted areas.';
+  if(/PVT|PRI|UND|UNK/i.test(code)||/private/i.test(name)){cls='pvt';verdict='Private or unknown. You need the landowner\'s permission to hunt here.'}
+  else if(/NPS/i.test(code)){cls='unk';verdict='National Park Service land. Most park land is closed to hunting.'}
+  else if(/DOD/i.test(code)){cls='unk';verdict='Military land. Usually closed or restricted.'}
+  else if(/BIA/i.test(code)){cls='unk';verdict='Tribal land. Tribal rules and permits apply.'}
+  else if(/FWS|USFW/i.test(code)){cls='unk';verdict='Wildlife refuge. Hunting only where and when the refuge allows.'}
+  else if(/^ST/i.test(code)){verdict='State land (often endowment land). Usually open to hunting; access across private land still needs permission.'}
+  return {cls,name,unit,verdict};
+}
+function smaQuery(ll){
+  const go=i=>q(SMA_HOSTS[i]+'/lands/BLM_Natl_SMA_LimitedScale/MapServer/1/query',pt(ll,'*'));
+  return go(0).catch(()=>go(1));
+}
+
+// Inspect a spot
+let marker=null,last=null,seq=0;
+function inspect(ll,keep){
+  const my=++seq;
+  if(!marker)marker=L.marker(ll,{icon:L.divIcon({className:'',html:'<div style="width:22px;height:22px;border-radius:50%;background:#ff6a13;border:3px solid #fff;box-shadow:0 1px 4px #0008"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(map);
+  marker.setLatLng(ll);
+  tab('spot');
+  if(!keep)$('p-spot').innerHTML='<h2>Looking up…</h2><p class="mute">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+'</p>';
+  Promise.allSettled([
+    q(GMU,pt(ll,'NAME,Elk_Zone,regular_deer_url,elkZone_url_1,gmu_wtd_url')),
+    smaQuery(ll),
+    q(CH,pt(ll,'BigGame,HuntArea,Year'))
+  ]).then(([g,s,c])=>{
+    if(my!==seq)return;
+    last={ll,g,s,c};
+    render(last);
+  });
+}
+function render({ll,g,s,c}){
+  const sp=SPECIES[species];
+  let h='';
+  // Land
+  if(s.status==='fulfilled'&&s.value.features&&s.value.features.length){
+    const L1=landInfo(s.value.features[0].attributes);
+    h+='<div class="card own '+L1.cls+'"><i></i><div><b>'+esc(L1.name)+'</b>'+(L1.unit?'<br><span class="mute">'+esc(L1.unit)+'</span>':'')+'<br>'+esc(L1.verdict)+'</div></div>';
+  }else if(s.status==='fulfilled'){
+    h+='<div class="card own pvt"><i></i><div><b>No federal or state record here</b><br>Treat it as private. You need permission to hunt.</div></div>';
+  }else{
+    h+='<div class="card own unk"><i></i><div><b>Land manager lookup failed</b><br><span class="mute">'+esc(s.reason&&s.reason.message)+'. Use the ownership colors on the map.</span></div></div>';
+  }
+  // GMU
+  const gf=g.status==='fulfilled'&&g.value.features&&g.value.features[0];
+  if(gf){
+    const a=gf.attributes;
+    highlight(a.NAME);
+    h+='<div class="card"><span class="mute">Game management unit</span><div class="big">Unit '+esc(a.NAME)+'</div>'+(a.Elk_Zone?'<div>Elk zone: <b>'+esc(a.Elk_Zone)+'</b></div>':'')+'</div>';
+    if(species==='elk')h+='<h3>Elk tag limits for this zone</h3><ul>'+links(a.elkZone_url_1)+'</ul>';
+    if(species==='deer')h+='<h3>Deer tag limits for this unit</h3><ul>'+links(a.regular_deer_url)+links(a.gmu_wtd_url)+'</ul>';
+  }else if(g.status==='rejected'){
+    h+='<div class="card mute">Unit lookup failed: '+esc(g.reason&&g.reason.message)+'</div>';
+  }else{
+    highlight(null);
+    h+='<div class="card">This spot is outside Idaho\'s game management units.</div>';
+  }
+  // Controlled hunts
+  if(c.status==='fulfilled'){
+    const rows=(c.value.features||[]).map(f=>f.attributes);
+    const yr=Math.max(0,...rows.map(r=>+r.Year||0));
+    const mine=rows.filter(r=>sp.re.test(r.BigGame||'')&&(!yr||+r.Year===yr));
+    h+='<h3>'+esc(sp.name)+' controlled hunt areas here'+(yr?' ('+yr+')':'')+'</h3>';
+    h+=mine.length?'<div class="chips">'+mine.map(r=>'<span class="chip">'+esc(r.HuntArea)+'</span>').join('')+'</div><p class="mute">Look up these hunt area numbers in the rules brochure or Hunt Planner for hunt dates, tag numbers and draw odds.</p>':'<p class="mute">None found for this species at this spot.</p>';
+  }
+  // Tags
+  h+='<h3>Tags you need for '+esc(sp.name.toLowerCase())+'</h3><ul>'+sp.need.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+  h+='<div class="row"><a class="btn" href="'+HP+'" target="_blank" rel="noopener">Season dates (Hunt Planner)</a><button class="btn ghost" id="saveBtn" type="button">Save spot</button><a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination='+ll.lat.toFixed(5)+','+ll.lng.toFixed(5)+'" target="_blank" rel="noopener">Directions</a></div>';
+  h+='<p class="mute">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+'. Land and boundary data are for planning. Confirm on the ground and in the current IDFG rules.</p>';
+  $('p-spot').innerHTML=h;
+  $('saveBtn').addEventListener('click',()=>{
+    const unit=gf?gf.attributes.NAME:'';
+    const note=('Unit '+unit).trim();
+    const list=store.get();list.unshift({lat:+ll.lat.toFixed(5),lng:+ll.lng.toFixed(5),unit,note,t:Date.now()});store.set(list);renderSaved();
+    $('saveBtn').textContent='Saved';$('saveBtn').disabled=true;
+  });
+}
+map.on('click',e=>inspect(e.latlng));
+
+// Saved spots
+function renderSaved(){
+  const list=store.get();
+  $('savedList').innerHTML=list.length?list.map((s,i)=>'<div class="card"><b>'+esc(s.unit?'Unit '+s.unit:'Spot')+'</b> <span class="mute">'+esc(new Date(s.t).toLocaleDateString())+'</span><br><input data-i="'+i+'" class="note" value="'+esc(s.note)+'" aria-label="Note" style="width:100%;height:44px;margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--ink)"><div class="row"><button class="btn" data-go="'+i+'">Show</button><button class="btn ghost" data-del="'+i+'">Delete</button></div></div>').join(''):'<p>No saved spots yet. Tap the map, then Save spot.</p>';
+}
+$('savedList').addEventListener('click',e=>{
+  const go=e.target.dataset.go,del=e.target.dataset.del,list=store.get();
+  if(go!==undefined){const s=list[+go];map.setView([s.lat,s.lng],12);inspect(L.latLng(s.lat,s.lng))}
+  if(del!==undefined){list.splice(+del,1);store.set(list);renderSaved()}
+});
+$('savedList').addEventListener('change',e=>{if(e.target.classList.contains('note')){const list=store.get();list[+e.target.dataset.i].note=e.target.value;store.set(list)}});
+renderSaved();
+
+// Location
+$('locBtn').addEventListener('click',()=>{try{map.locate({setView:true,maxZoom:13})}catch(e){}});
+map.on('locationfound',e=>inspect(e.latlng));
+map.on('locationerror',()=>{$('locBtn').textContent='Location blocked'});
+}
+</script>
+</body>
+</html>
