@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f3a2b">
 <title>Idaho hunt map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,45 +12,62 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121814);--panel:light-dark(#f6f5f1,#1a221d);--ink:light-dark(#18201b,#e9eee9);--mute:light-dark(#5b665f,#9fb0a5);--line:light-dark(#d9dcd4,#2d3a32);--forest:#1f3a2b;--orange:#ff6a13;--pub:#2f7d4a;--pvt:#b3261e}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
 h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
 a{color:light-dark(#b8480a,#ff8a45)}
 button,select,input{font:inherit;font-size:16px}
 :focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+#map{position:fixed;inset:0;background:#cfd6cc}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div id="map" role="application" aria-label="Map of Idaho hunting units"></div>
 
 <style>
-header{background:var(--forest);color:#fff;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px 14px}
-header h1{font-size:28px;margin-right:auto}
-header h1 b{color:var(--orange)}
-header form{display:flex;gap:6px}
-header input,header select{height:44px;border-radius:8px;border:0;padding:0 10px;background:#fff;color:#18201b}
-header input{width:110px}
-.btn{height:44px;padding:0 14px;border-radius:8px;border:0;background:var(--orange);color:#1a0d00;font-weight:600;cursor:pointer}
+#bar{position:fixed;z-index:1000;top:calc(env(safe-area-inset-top) + 10px);left:10px;right:10px;display:flex;gap:6px;align-items:center;background:var(--forest);color:#fff;border-radius:12px;padding:6px;box-shadow:0 2px 10px #0005;max-width:620px}
+#bar h1{font-size:22px;padding:0 6px;white-space:nowrap}
+#bar h1 b{color:var(--orange)}
+#bar form{display:flex;gap:4px}
+#bar input,#bar select{height:44px;border-radius:8px;border:0;padding:0 8px;background:#fff;color:#18201b}
+#bar input{width:74px}
+#bar select{flex:1;max-width:190px}
+.btn{height:44px;padding:0 14px;border-radius:8px;border:0;background:var(--orange);color:#1a0d00;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn.ghost{background:transparent;color:inherit;border:1px solid var(--line)}
-header .btn.ghost{border-color:#ffffff66;color:#fff}
+#bar .btn.ghost{border-color:#ffffff66;color:#fff}
+@media(max-width:560px){#bar h1{display:none}#bar{right:10px}}
+.mapbtns{display:flex;flex-direction:column;gap:6px}
+.mapbtns button{height:44px;min-width:44px;padding:0 12px;border-radius:10px;border:0;background:var(--bg);color:var(--ink);box-shadow:0 1px 6px #0004;font-weight:600;cursor:pointer}
+.mapbtns button[aria-pressed=true]{background:var(--orange);color:#1a0d00}
+.leaflet-top.leaflet-right{top:calc(env(safe-area-inset-top) + 66px)}
+#toast{position:fixed;z-index:1100;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);background:#18201bee;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;pointer-events:none;opacity:0;transition:opacity .2s}
+#toast.on{opacity:1}
+.gmu-label{background:none;border:0;box-shadow:none;font:700 13px "Barlow Condensed",sans-serif;color:#1f3a2b;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.gmu-label::before{display:none}
 </style>
-<header>
+<div id="bar">
   <h1>Idaho <b>hunt</b> map</h1>
-  <form id="unitForm"><input id="unitIn" placeholder="Unit #" aria-label="Go to game management unit" autocomplete="off"><button class="btn" type="submit">Go</button></form>
+  <form id="unitForm"><input id="unitIn" placeholder="Unit #" aria-label="Go to game management unit" autocomplete="off" inputmode="text"><button class="btn" type="submit">Go</button></form>
   <select id="species" aria-label="Species">
-    <option value="elk">Elk</option><option value="deer">Deer</option><option value="pronghorn">Pronghorn</option><option value="bear">Black bear</option><option value="turkey">Turkey</option><option value="moose">Moose / sheep / goat</option><option value="lion">Mountain lion / wolf</option><option value="birds">Upland birds / waterfowl</option>
+    <option value="elk">Elk</option><option value="deer">Deer</option><option value="pronghorn">Pronghorn</option><option value="bear">Black bear</option><option value="turkey">Turkey</option><option value="moose">Moose / sheep / goat</option><option value="lion">Lion / wolf</option><option value="birds">Birds</option>
   </select>
-  <button class="btn ghost" id="locBtn" type="button">My location</button>
-</header>
+  <button class="btn ghost" id="menuBtn" type="button">Info</button>
+</div>
+<div id="toast" role="status"></div>
 
 <style>
-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
-#map{min-height:0;background:#cfd6cc}
-aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.tabs{display:flex;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;height:48px;background:none;border:0;color:var(--mute);font-weight:600;cursor:pointer;border-bottom:3px solid transparent}
+#sheet{position:fixed;z-index:1001;left:0;right:0;bottom:0;height:0;background:var(--panel);border-radius:16px 16px 0 0;box-shadow:0 -4px 20px #0004;display:flex;flex-direction:column;transition:height .25s ease;overflow:hidden;padding-bottom:env(safe-area-inset-bottom)}
+#sheet.drag{transition:none}
+@media(min-width:900px){#sheet{left:auto;right:12px;width:420px;bottom:12px;border-radius:16px}}
+#grab{flex:none;touch-action:none;cursor:grab;padding:8px 12px 6px;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px;user-select:none}
+#grab::before{content:"";grid-column:1/-1;justify-self:center;width:44px;height:5px;border-radius:3px;background:var(--line);margin-bottom:4px}
+#peek{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#closeBtn{width:44px;height:36px;border:0;background:none;color:var(--mute);font-size:22px;cursor:pointer;line-height:1}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
+.tabs button{flex:1;height:44px;background:none;border:0;color:var(--mute);font-weight:600;cursor:pointer;border-bottom:3px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--orange)}
-.pane{overflow-y:auto;padding:16px;flex:1}
+.pane{overflow-y:auto;padding:14px 16px 24px;flex:1;overscroll-behavior:contain}
 .pane[hidden]{display:none}
 .pane h2{font-size:26px;margin-bottom:8px}
 .pane h3{font-size:19px;margin:18px 0 6px}
@@ -69,47 +88,45 @@ li{margin:3px 0}
 .legend span{display:inline-flex;align-items:center;gap:6px;margin:2px 10px 2px 0;font-size:14px}
 .legend i{width:16px;height:12px;border:1px solid #0003;display:inline-block}
 .warn{border-left:4px solid var(--orange)}
-.gmu-label{background:none;border:0;box-shadow:none;font:700 13px "Barlow Condensed",sans-serif;color:#1f3a2b;text-shadow:0 0 3px #fff,0 0 3px #fff}
-.gmu-label::before{display:none}
-@media(max-width:800px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 46vh}aside{border-left:0;border-top:1px solid var(--line)}header h1{font-size:24px;width:100%}}
 </style>
-<main>
-  <div id="map" role="application" aria-label="Map of Idaho hunting units"></div>
-  <aside>
-    <div class="tabs" role="tablist">
-      <button role="tab" id="t-spot" aria-selected="true" data-p="spot">Spot</button>
-      <button role="tab" id="t-tags" aria-selected="false" data-p="tags">Tags</button>
-      <button role="tab" id="t-dates" aria-selected="false" data-p="dates">Dates</button>
-      <button role="tab" id="t-saved" aria-selected="false" data-p="saved">Saved</button>
+<section id="sheet" aria-label="Spot details">
+  <div id="grab"><span id="peek">Tap the map to look up a spot</span><button id="closeBtn" type="button" aria-label="Close panel">×</button></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-p="spot">Spot</button>
+    <button role="tab" aria-selected="false" data-p="tags">Tags</button>
+    <button role="tab" aria-selected="false" data-p="dates">Dates</button>
+    <button role="tab" aria-selected="false" data-p="saved">Saved</button>
+  </div>
+  <div class="pane" id="p-spot">
+    <h2>Tap anywhere on the map</h2>
+    <p>You'll get the land manager, the property parcel, the game unit and elk zone, controlled hunt areas there, and the tags you need for the species picked at the top.</p>
+    <div class="card legend"><b>Map colors</b><br>
+      <span><i style="background:#fee67a"></i>BLM</span><span><i style="background:#cdebc5"></i>Forest Service</span><span><i style="background:#9ec2e6"></i>State</span><span><i style="background:#f6c48f"></i>Fish &amp; Wildlife Svc</span><span><i style="background:#d2b4e0"></i>Park Service</span><span><i style="background:#f4f4f4"></i>Private / unknown</span><br>
+      <span><i style="background:none;border:2px solid #e0002b"></i>Property lines (zoom in)</span><span><i style="background:none;border:2px dashed #333"></i>Section lines</span>
     </div>
-    <section class="pane" id="p-spot">
-      <h2>Tap anywhere on the map</h2>
-      <p>You'll get the land manager (public or private), the game management unit and elk zone, controlled hunt areas at that spot, and the tags you need for the species picked above.</p>
-      <div class="card legend"><b>Land ownership colors</b><br>
-        <span><i style="background:#fee67a"></i>BLM</span><span><i style="background:#cdebc5"></i>Forest Service</span><span><i style="background:#9ec2e6"></i>State</span><span><i style="background:#f6c48f"></i>Fish &amp; Wildlife Svc</span><span><i style="background:#d2b4e0"></i>Park Service</span><span><i style="background:#f4f4f4"></i>Private / unknown</span>
-        <p class="mute">Colors are approximate. The spot lookup gives the exact manager.</p>
-      </div>
-      <p class="mute" id="loadMsg">Loading unit boundaries…</p>
-    </section>
-    <section class="pane" id="p-tags" hidden></section>
-    <section class="pane" id="p-dates" hidden>
-      <h2>Key dates for 2027</h2>
-      <p class="card warn">Today's date matters here: <b>2027 deer and elk season dates aren't set yet.</b> The Fish and Game Commission sets them in March 2027. Until then, unit links show the 2026 rules.</p>
-      <div class="dates" id="dateList"></div>
-    </section>
-    <section class="pane" id="p-saved" hidden>
-      <h2>Saved spots</h2>
-      <p class="mute">Saved in this browser only.</p>
-      <div id="savedList"></div>
-    </section>
-  </aside>
-</main>
+    <p class="mute">Swipe this panel down to get it out of the way. Moving the map shrinks it to a small bar.</p>
+    <p class="mute" id="loadMsg">Loading unit boundaries…</p>
+  </div>
+  <div class="pane" id="p-tags" hidden></div>
+  <div class="pane" id="p-dates" hidden>
+    <h2>Key dates for 2027</h2>
+    <p class="card warn"><b>2027 deer and elk season dates aren't set yet.</b> The Fish and Game Commission sets them in March 2027. Until then, unit links show the 2026 rules.</p>
+    <div class="dates" id="dateList"></div>
+  </div>
+  <div class="pane" id="p-saved" hidden>
+    <h2>Saved spots</h2>
+    <p class="mute">Saved in this browser only.</p>
+    <div id="savedList"></div>
+  </div>
+</section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const GMU='https://services.arcgis.com/FjJI5xHF2dUPVrgK/ArcGIS/rest/services/GameManagementUnits/FeatureServer/0/query';
 const CH='https://services.arcgis.com/FjJI5xHF2dUPVrgK/ArcGIS/rest/services/ControlledHunts_All/FeatureServer/0/query';
+const PARCELS='https://gis.idwr.idaho.gov/hosting/rest/services/Reference/Parcels/MapServer';
+const PLSS='https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer';
 const SMA_HOSTS=['https://gis.blm.gov/arcgis/rest/services','https://gis.blm.gov/natl/rest/services'];
 const HP='https://idfg.idaho.gov/ifwis/huntplanner/';
 
@@ -124,14 +141,14 @@ const SPECIES={
  birds:{name:'Upland birds / waterfowl',re:/swan|sage/i,need:['Idaho hunting license','Waterfowl: Idaho migratory bird permit and a federal duck stamp','Pheasants on some WMAs need a WMA upland game bird permit','Sage-grouse and sharp-tailed grouse have their own permit'],note:'Bird seasons are set by area, not by game management unit. See the upland and migratory bird rules.'}
 };
 const ALWAYS=['Hunter education certificate if born on or after Jan 1, 1975','Archery-only seasons also need an archery education certificate'];
-
 const DATES=[
  ['Dec 1, 2026','2027 licenses and over-the-counter tags (bear, lion, turkey, wolf) on sale'],
- ['Dec 5–15, 2026','Nonresident general deer and elk tag draw. <b>Closes today, Dec 15.</b>'],
+ ['Dec 5–15, 2026','Nonresident general deer and elk tag draw'],
  ['Dec 16–Jan 5','Public comment on 2027–28 moose, sheep and goat seasons'],
  ['Jan 15–Feb 15','Spring black bear controlled hunt applications'],
  ['Jan–Mar 2027','Public comment on 2027–28 deer and elk season proposals'],
  ['Feb 1–Mar 1','Spring turkey controlled hunt applications'],
+ ['Feb 5–15, 2027','Nonresident second draw for deer and elk tags'],
  ['Mar 2027','Commission sets 2027–28 deer, elk, pronghorn, bear seasons'],
  ['Apr 1–30','Moose, bighorn sheep, mountain goat applications'],
  ['May 1–Jun 5','Deer, elk, pronghorn, fall bear, fall turkey controlled hunt applications'],
@@ -141,79 +158,134 @@ const DATES=[
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
-const store={get(){try{return JSON.parse(localStorage.getItem('idhunt.spots')||'[]')}catch(e){return[]}},set(v){try{localStorage.setItem('idhunt.spots',JSON.stringify(v))}catch(e){}}};
-let species='elk';
-try{species=localStorage.getItem('idhunt.species')||'elk'}catch(e){}
-if(!SPECIES[species])species='elk';
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let species=ls.get('idhunt.sp','elk');if(!SPECIES[species])species='elk';
 $('species').value=species;
+let toastT;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
 
-// Map
-const map=L.map('map',{zoomControl:true}).setView([45.0,-114.6],6);
+// ---------- Bottom sheet ----------
+const sheet=$('sheet');
+let state='closed',hasSpot=false;
+const heights={closed:0,peek:62,half:()=>Math.round(innerHeight*.5),full:()=>Math.round(innerHeight*.88)};
+const hOf=s=>typeof heights[s]==='function'?heights[s]():heights[s];
+function setSheet(s){state=s;sheet.style.height=hOf(s)+'px';sheet.setAttribute('aria-hidden',s==='closed')}
+addEventListener('resize',()=>setSheet(state));
+function openSheet(p){if(p)tab(p);if(state==='closed'||state==='peek')setSheet('half')}
+let drag=null;
+$('grab').addEventListener('pointerdown',e=>{if(e.target.closest('#closeBtn'))return;drag={y:e.clientY,h:sheet.offsetHeight,t:Date.now(),moved:false};sheet.classList.add('drag');$('grab').setPointerCapture(e.pointerId)});
+$('grab').addEventListener('pointermove',e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>4)drag.moved=true;sheet.style.height=Math.max(0,Math.min(hOf('full'),drag.h-dy))+'px'});
+function endDrag(e){
+  if(!drag)return;sheet.classList.remove('drag');
+  const dy=e.clientY-drag.y,v=dy/Math.max(1,Date.now()-drag.t),h=sheet.offsetHeight,d=drag;drag=null;
+  if(!d.moved){setSheet(state==='peek'?'half':state==='half'?'full':'half');return}
+  if(v>.5||dy>90){setSheet(h>hOf('half')+40?'half':(hasSpot&&state!=='peek'&&h>110?'peek':'closed'));return}
+  if(v<-.5||dy<-90){setSheet(h>hOf('half')-40?'full':'half');return}
+  const opts=['closed','peek','half','full'].filter(s=>s!=='peek'||hasSpot);
+  setSheet(opts.reduce((a,b)=>Math.abs(hOf(b)-h)<Math.abs(hOf(a)-h)?b:a));
+}
+$('grab').addEventListener('pointerup',endDrag);
+$('grab').addEventListener('pointercancel',endDrag);
+$('closeBtn').addEventListener('click',()=>setSheet('closed'));
+$('menuBtn').addEventListener('click',()=>{if(state==='half'||state==='full')setSheet('closed');else openSheet(hasSpot?'spot':'tags')});
+function tab(p){document.querySelectorAll('.tabs button').forEach(b=>{const on=b.dataset.p===p;b.setAttribute('aria-selected',on);$('p-'+b.dataset.p).hidden=!on})}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{tab(b.dataset.p);if(state==='peek')setSheet('half')}));
+
+// ---------- Map ----------
+const map=L.map('map',{zoomControl:false}).setView([45.0,-114.6],6);
 const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
 const base={
  'Topo':L.tileLayer(esri+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, USGS, NOAA'}),
  'USGS topo':L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'USGS'}),
  'Satellite':L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar'})
 };
-base['Topo'].addTo(map);
-let smaHost=0;
+const baseName=ls.get('idhunt.base','Topo');(base[baseName]||base['Topo']).addTo(map);
+map.on('baselayerchange',e=>ls.set('idhunt.base',e.name));
+
+let smaHost=0,tileErr=0;
 const smaUrl=()=>SMA_HOSTS[smaHost]+'/lands/BLM_Natl_SMA_Cached_with_PriUnk/MapServer/tile/{z}/{y}/{x}';
-const land=L.tileLayer(smaUrl(),{maxNativeZoom:14,maxZoom:19,opacity:.55,attribution:'BLM Surface Management Agency'});
-let tileErr=0;
+const land=L.tileLayer(smaUrl(),{maxNativeZoom:14,maxZoom:19,opacity:.5,attribution:'BLM Surface Management Agency'});
 land.on('tileerror',()=>{if(++tileErr===6&&smaHost===0){smaHost=1;land.setUrl(smaUrl())}});
-land.addTo(map);
-const gmuLayer=L.geoJSON(null,{style:{color:'#1f3a2b',weight:1.6,fill:true,fillOpacity:0,opacity:.9},interactive:false}).addTo(map);
-L.control.layers(base,{'Land ownership':land,'Game units':gmuLayer},{position:'topright'}).addTo(map);
+
+// Dynamic ArcGIS map service drawn as tiles, with our own line styles
+const ExportLayer=L.TileLayer.extend({
+  getTileUrl(c){
+    const s=this.getTileSize(),r=L.Browser.retina?2:1;
+    const a=L.CRS.EPSG3857.project(this._map.unproject(c.scaleBy(s),c.z));
+    const b=L.CRS.EPSG3857.project(this._map.unproject(c.add([1,1]).scaleBy(s),c.z));
+    return this._url+'/export?'+new URLSearchParams({bbox:[a.x,b.y,b.x,a.y].join(','),bboxSR:3857,imageSR:3857,size:s.x*r+','+s.y*r,dpi:96*r,format:'png32',transparent:true,f:'image',dynamicLayers:JSON.stringify(this.options.dyn)});
+  }
+});
+const line=(id,color,width,style)=>({id,source:{type:'mapLayer',mapLayerId:id},drawingInfo:{renderer:{type:'simple',symbol:{type:'esriSFS',style:'esriSFSNull',outline:{type:'esriSLS',style:style||'esriSLSSolid',color,width}}}}});
+const parcels=new ExportLayer(PARCELS,{minZoom:12,maxZoom:19,dyn:[line(0,[224,0,43,255],1.6)],attribution:'Idaho county assessor parcels via IDWR'});
+const plss=new ExportLayer(PLSS,{minZoom:10,maxZoom:19,dyn:[line(1,[30,30,30,230],1.6),line(2,[30,30,30,170],0.8,'esriSLSDash')],attribution:'BLM PLSS'});
+const gmuLayer=L.geoJSON(null,{style:{color:'#1f3a2b',weight:1.6,fill:true,fillOpacity:0,opacity:.9},interactive:false});
+const parcelHi=L.geoJSON(null,{style:{color:'#ff6a13',weight:3,fillColor:'#ff6a13',fillOpacity:.12},interactive:false}).addTo(map);
+
+const on=ls.get('idhunt.layers',{land:true,gmu:true,parcels:false,plss:false});
+const overlays={'Land ownership':land,'Game units':gmuLayer,'Property lines':parcels,'Section lines':plss};
+const keyOf={'Land ownership':'land','Game units':'gmu','Property lines':'parcels','Section lines':'plss'};
+Object.entries(overlays).forEach(([n,l])=>{if(on[keyOf[n]])l.addTo(map)});
+L.control.layers(base,overlays,{position:'topright'}).addTo(map);
+map.on('overlayadd overlayremove',e=>{on[keyOf[e.name]]=e.type==='overlayadd';ls.set('idhunt.layers',on);syncBtns();if(e.layer===parcels&&e.type==='overlayadd'&&map.getZoom()<12)toast('Zoom in to see property lines')});
+
+// Quick buttons on the map
+const Btns=L.Control.extend({onAdd(){
+  const d=L.DomUtil.create('div','mapbtns');
+  d.innerHTML='<button type="button" id="bLines" aria-pressed="false">Property lines</button><button type="button" id="bLoc">Locate</button><button type="button" id="bIn" aria-label="Zoom in">+</button><button type="button" id="bOut" aria-label="Zoom out">−</button>';
+  L.DomEvent.disableClickPropagation(d);return d;
+}});
+new Btns({position:'topright'}).addTo(map);
+function syncBtns(){$('bLines').setAttribute('aria-pressed',map.hasLayer(parcels))}
+syncBtns();
+$('bLines').addEventListener('click',()=>{if(map.hasLayer(parcels))map.removeLayer(parcels);else{parcels.addTo(map);if(map.getZoom()<12)toast('Zoom in to see property lines')}});
+$('bIn').addEventListener('click',()=>map.zoomIn());
+$('bOut').addEventListener('click',()=>map.zoomOut());
+$('bLoc').addEventListener('click',()=>{try{map.locate({setView:true,maxZoom:14})}catch(e){}});
+map.on('locationfound',e=>inspect(e.latlng));
+map.on('locationerror',()=>toast('Location is blocked for this page'));
+
+// Moving the map shrinks the sheet out of the way
+map.on('dragstart',()=>{if(state==='half'||state==='full')setSheet(hasSpot?'peek':'closed')});
 
 const gmuByName={};
 let selected=null;
 function q(url,params){
   return fetch(url+'?'+new URLSearchParams(params)).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(j=>{if(j.error)throw Error(j.error.message||'Service error');return j});
 }
-const pt=(ll,fields)=>({geometry:ll.lng+','+ll.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:false,f:'json'});
+const pt=(ll,fields,extra)=>Object.assign({geometry:ll.lng+','+ll.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:fields,returnGeometry:false,f:'json'},extra||{});
 
 q(GMU,{where:'1=1',outFields:'NAME,Elk_Zone',outSR:4326,f:'geojson',maxAllowableOffset:0.002,geometryPrecision:5}).then(gj=>{
   gmuLayer.addData(gj);
-  gmuLayer.eachLayer(l=>{
-    const n=l.feature.properties.NAME;gmuByName[String(n).toUpperCase()]=l;
-    l.bindTooltip(String(n),{permanent:true,direction:'center',className:'gmu-label'});
-  });
+  gmuLayer.eachLayer(l=>{const n=l.feature.properties.NAME;gmuByName[String(n).toUpperCase()]=l;l.bindTooltip(String(n),{permanent:true,direction:'center',className:'gmu-label'})});
   labelToggle();
   $('loadMsg').textContent=Object.keys(gmuByName).length+' units loaded from Idaho Fish and Game.';
-}).catch(e=>{$('loadMsg').textContent='Could not load unit boundaries ('+e.message+'). Open this file in a regular browser with internet access.'});
-function labelToggle(){const show=map.getZoom()>=7;gmuLayer.eachLayer(l=>{const t=l.getTooltip();if(t){show?l.openTooltip():l.closeTooltip()}})}
+}).catch(e=>{$('loadMsg').textContent='Could not load unit boundaries ('+e.message+').'});
+function labelToggle(){const show=map.getZoom()>=7&&map.getZoom()<=12;gmuLayer.eachLayer(l=>{if(l.getTooltip())show?l.openTooltip():l.closeTooltip()})}
 map.on('zoomend',labelToggle);
-
 function highlight(name){
   if(selected)selected.setStyle({weight:1.6,fillOpacity:0,color:'#1f3a2b'});
   selected=gmuByName[String(name||'').toUpperCase()]||null;
-  if(selected){selected.setStyle({weight:4,color:'#ff6a13',fillColor:'#ff6a13',fillOpacity:.08});selected.bringToFront()}
+  if(selected&&map.hasLayer(gmuLayer)){selected.setStyle({weight:4,color:'#ff6a13',fillColor:'#ff6a13',fillOpacity:map.getZoom()<12?.06:0});selected.bringToFront()}
 }
-
 $('unitForm').addEventListener('submit',e=>{
   e.preventDefault();
-  const n=$('unitIn').value.trim().toUpperCase();
-  const l=gmuByName[n];
-  if(!l){$('unitIn').value='';$('unitIn').placeholder='No unit '+n.slice(0,4);return}
-  map.fitBounds(l.getBounds(),{padding:[20,20]});
-  const c=l.getBounds().getCenter();
-  inspect(c);
+  const n=$('unitIn').value.trim().toUpperCase(),l=gmuByName[n];
+  $('unitIn').blur();
+  if(!l){toast(n?'No unit '+n.slice(0,4):'Type a unit number');return}
+  map.fitBounds(l.getBounds(),{padding:[30,30]});
+  inspect(l.getBounds().getCenter());
 });
 
-// Tabs
-function tab(p){document.querySelectorAll('.tabs button').forEach(b=>{const on=b.dataset.p===p;b.setAttribute('aria-selected',on);$('p-'+b.dataset.p).hidden=!on})}
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.p)));
-
-// Tag guide
+// ---------- Tag guide & dates ----------
 function renderTags(){
   const s=SPECIES[species];
   $('p-tags').innerHTML='<h2>'+esc(s.name)+': what to buy</h2><div class="card"><ul>'+s.need.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div><p>'+esc(s.note)+'</p><h3>Everyone</h3><ul>'+ALWAYS.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="row"><a class="btn" href="https://idfg.idaho.gov/rules/big-game" target="_blank" rel="noopener">Big game rules</a><a class="btn ghost" href="https://idfg.idaho.gov/licenses" target="_blank" rel="noopener">Licenses &amp; tags</a></div><p class="mute">A summary to get you started. The official seasons and rules brochure is the legal reference.</p>';
 }
-$('species').addEventListener('change',e=>{species=e.target.value;try{localStorage.setItem('idhunt.species',species)}catch(err){}renderTags();if(last)inspect(last.ll,true)});
+$('species').addEventListener('change',e=>{species=e.target.value;ls.set('idhunt.sp',species);renderTags();if(last)render(last)});
 renderTags();
-$('dateList').innerHTML=DATES.map(d=>'<div><b>'+esc(d[0])+'</b><span>'+d[1]+'</span></div>').join('');
+$('dateList').innerHTML=DATES.map(d=>'<div><b>'+esc(d[0])+'</b><span>'+esc(d[1])+'</span></div>').join('');
 
-// Links stored in the GMU layer as HTML: keep only IDFG https links, as text
 function links(html){
   if(!html)return'';
   const d=new DOMParser().parseFromString(String(html),'text/html');
@@ -222,63 +294,79 @@ function links(html){
   return a.map(x=>'<li><a href="'+esc(x.h)+'" target="_blank" rel="noopener">'+esc(x.t)+'</a></li>').join('');
 }
 
-// Land manager
+// ---------- Land & parcel ----------
 const AG={BLM:'Bureau of Land Management',USFS:'US Forest Service',FS:'US Forest Service',NPS:'National Park Service',FWS:'US Fish & Wildlife Service',USFW:'US Fish & Wildlife Service',BOR:'Bureau of Reclamation',USBR:'Bureau of Reclamation',DOD:'Department of Defense',BIA:'Bureau of Indian Affairs',ST:'State of Idaho',STATE:'State of Idaho',LG:'Local government',PVT:'Private',PRI:'Private',UND:'Unknown / private',OTHFE:'Other federal'};
+const pickF=(attrs,re)=>{const f=Object.keys(attrs).find(x=>re.test(x));return f?String(attrs[f]??'').trim():''};
 function landInfo(attrs){
-  const k=Object.keys(attrs);
-  const pick=re=>{const f=k.find(x=>re.test(x));return f?String(attrs[f]??'').trim():''};
-  const code=pick(/AGENCY_CODE|ADMIN_AGENCY|AGNCY/i)||pick(/AGENCY/i);
-  const unit=pick(/UNIT_NAME/i);
+  const code=pickF(attrs,/AGENCY_CODE|ADMIN_AGENCY|AGNCY/i)||pickF(attrs,/AGENCY/i);
+  const unit=pickF(attrs,/UNIT_NAME/i);
   const name=AG[code.toUpperCase()]||code||'Unknown';
-  let cls='pub',verdict='Public land. Generally open to hunting, but check for closures, refuges and posted areas.';
-  if(/PVT|PRI|UND|UNK/i.test(code)||/private/i.test(name)){cls='pvt';verdict='Private or unknown. You need the landowner\'s permission to hunt here.'}
+  let cls='pub',short=name,verdict='Public land. Generally open to hunting, but check for closures, refuges and posted areas.';
+  if(/PVT|PRI|UND|UNK/i.test(code)||/private/i.test(name)){cls='pvt';short='Private';verdict='Private or unknown. You need the landowner\'s permission to hunt here.'}
   else if(/NPS/i.test(code)){cls='unk';verdict='National Park Service land. Most park land is closed to hunting.'}
   else if(/DOD/i.test(code)){cls='unk';verdict='Military land. Usually closed or restricted.'}
   else if(/BIA/i.test(code)){cls='unk';verdict='Tribal land. Tribal rules and permits apply.'}
   else if(/FWS|USFW/i.test(code)){cls='unk';verdict='Wildlife refuge. Hunting only where and when the refuge allows.'}
-  else if(/^ST/i.test(code)){verdict='State land (often endowment land). Usually open to hunting; access across private land still needs permission.'}
-  return {cls,name,unit,verdict};
+  else if(/^ST/i.test(code)){short='State land';verdict='State land (often endowment land). Usually open to hunting; access across private land still needs permission.'}
+  if(/BLM/i.test(code))short='BLM';if(/USFS|^FS$/i.test(code))short='Forest Service';
+  return {cls,name,unit,verdict,short};
 }
-function smaQuery(ll){
-  const go=i=>q(SMA_HOSTS[i]+'/lands/BLM_Natl_SMA_LimitedScale/MapServer/1/query',pt(ll,'*'));
-  return go(0).catch(()=>go(1));
+function smaQuery(ll){const go=i=>q(SMA_HOSTS[i]+'/lands/BLM_Natl_SMA_LimitedScale/MapServer/1/query',pt(ll,'*'));return go(0).catch(()=>go(1))}
+function parcelQuery(ll){return q(PARCELS+'/0/query',pt(ll,'*',{returnGeometry:true,outSR:4326,f:'geojson'}))}
+function parcelInfo(p){
+  const id=pickF(p,/^(PARCEL|PIN|PARNO|PARCELID|PARCEL_ID|PARCELNUM|PARCEL_NO|RP|PARCEL_NUM)/i)||pickF(p,/PARC|PIN/i);
+  const acres=pickF(p,/ACRE/i);
+  const county=pickF(p,/COUNTY|CNTY/i);
+  return {id,acres,county};
 }
 
-// Inspect a spot
+// ---------- Inspect a spot ----------
 let marker=null,last=null,seq=0;
-function inspect(ll,keep){
+function inspect(ll){
   const my=++seq;
   if(!marker)marker=L.marker(ll,{icon:L.divIcon({className:'',html:'<div style="width:22px;height:22px;border-radius:50%;background:#ff6a13;border:3px solid #fff;box-shadow:0 1px 4px #0008"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(map);
   marker.setLatLng(ll);
-  tab('spot');
-  if(!keep)$('p-spot').innerHTML='<h2>Looking up…</h2><p class="mute">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+'</p>';
+  hasSpot=true;tab('spot');
+  $('peek').textContent='Looking up…';
+  $('p-spot').innerHTML='<h2>Looking up…</h2><p class="mute">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+'</p>';
+  if(state!=='full')setSheet('half');
   Promise.allSettled([
     q(GMU,pt(ll,'NAME,Elk_Zone,regular_deer_url,elkZone_url_1,gmu_wtd_url')),
     smaQuery(ll),
-    q(CH,pt(ll,'BigGame,HuntArea,Year'))
-  ]).then(([g,s,c])=>{
-    if(my!==seq)return;
-    last={ll,g,s,c};
-    render(last);
-  });
+    q(CH,pt(ll,'BigGame,HuntArea,Year')),
+    parcelQuery(ll)
+  ]).then(([g,s,c,p])=>{if(my!==seq)return;last={ll,g,s,c,p};render(last)});
 }
-function render({ll,g,s,c}){
+function render({ll,g,s,c,p}){
   const sp=SPECIES[species];
-  let h='';
-  // Land
+  let h='',peek=[];
+  // Land manager
+  let L1=null;
   if(s.status==='fulfilled'&&s.value.features&&s.value.features.length){
-    const L1=landInfo(s.value.features[0].attributes);
+    L1=landInfo(s.value.features[0].attributes);
     h+='<div class="card own '+L1.cls+'"><i></i><div><b>'+esc(L1.name)+'</b>'+(L1.unit?'<br><span class="mute">'+esc(L1.unit)+'</span>':'')+'<br>'+esc(L1.verdict)+'</div></div>';
   }else if(s.status==='fulfilled'){
+    L1={short:'Private'};
     h+='<div class="card own pvt"><i></i><div><b>No federal or state record here</b><br>Treat it as private. You need permission to hunt.</div></div>';
   }else{
     h+='<div class="card own unk"><i></i><div><b>Land manager lookup failed</b><br><span class="mute">'+esc(s.reason&&s.reason.message)+'. Use the ownership colors on the map.</span></div></div>';
   }
+  // Parcel
+  parcelHi.clearLayers();
+  if(p.status==='fulfilled'&&p.value.features&&p.value.features.length){
+    const f=p.value.features[0];parcelHi.addData(f);
+    const P=parcelInfo(f.properties||{});
+    h+='<div class="card"><span class="mute">Property parcel</span><div><b>'+(P.id?'Parcel '+esc(P.id):'Parcel found')+'</b>'+(P.acres&&!isNaN(+P.acres)?' · '+(+P.acres).toLocaleString(undefined,{maximumFractionDigits:1})+' acres':'')+(P.county?' · '+esc(P.county)+' County':'')+'</div><span class="mute">Outlined in orange on the map. County assessor data; lines can be off by tens of feet.</span></div>';
+  }else if(p.status==='rejected'){
+    h+='<p class="mute">Property parcel lookup unavailable right now.</p>';
+  }
+  if(L1)peek.push(L1.short);
   // GMU
   const gf=g.status==='fulfilled'&&g.value.features&&g.value.features[0];
   if(gf){
     const a=gf.attributes;
     highlight(a.NAME);
+    peek.unshift('Unit '+a.NAME);if(a.Elk_Zone)peek.push(a.Elk_Zone+' zone');
     h+='<div class="card"><span class="mute">Game management unit</span><div class="big">Unit '+esc(a.NAME)+'</div>'+(a.Elk_Zone?'<div>Elk zone: <b>'+esc(a.Elk_Zone)+'</b></div>':'')+'</div>';
     if(species==='elk')h+='<h3>Elk tag limits for this zone</h3><ul>'+links(a.elkZone_url_1)+'</ul>';
     if(species==='deer')h+='<h3>Deer tag limits for this unit</h3><ul>'+links(a.regular_deer_url)+links(a.gmu_wtd_url)+'</ul>';
@@ -294,39 +382,34 @@ function render({ll,g,s,c}){
     const yr=Math.max(0,...rows.map(r=>+r.Year||0));
     const mine=rows.filter(r=>sp.re.test(r.BigGame||'')&&(!yr||+r.Year===yr));
     h+='<h3>'+esc(sp.name)+' controlled hunt areas here'+(yr?' ('+yr+')':'')+'</h3>';
-    h+=mine.length?'<div class="chips">'+mine.map(r=>'<span class="chip">'+esc(r.HuntArea)+'</span>').join('')+'</div><p class="mute">Look up these hunt area numbers in the rules brochure or Hunt Planner for hunt dates, tag numbers and draw odds.</p>':'<p class="mute">None found for this species at this spot.</p>';
+    h+=mine.length?'<div class="chips">'+mine.map(r=>'<span class="chip">'+esc(r.HuntArea)+'</span>').join('')+'</div><p class="mute">Look up these hunt area numbers in the rules brochure or Hunt Planner for dates, tag numbers and draw odds.</p>':'<p class="mute">None found for this species at this spot.</p>';
   }
-  // Tags
   h+='<h3>Tags you need for '+esc(sp.name.toLowerCase())+'</h3><ul>'+sp.need.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
-  h+='<div class="row"><a class="btn" href="'+HP+'" target="_blank" rel="noopener">Season dates (Hunt Planner)</a><button class="btn ghost" id="saveBtn" type="button">Save spot</button><a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination='+ll.lat.toFixed(5)+','+ll.lng.toFixed(5)+'" target="_blank" rel="noopener">Directions</a></div>';
-  h+='<p class="mute">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+'. Land and boundary data are for planning. Confirm on the ground and in the current IDFG rules.</p>';
+  h+='<div class="row"><a class="btn" href="'+HP+'" target="_blank" rel="noopener">Season dates</a><button class="btn ghost" id="saveBtn" type="button">Save spot</button><a class="btn ghost" href="https://www.google.com/maps/dir/?api=1&destination='+ll.lat.toFixed(5)+','+ll.lng.toFixed(5)+'" target="_blank" rel="noopener">Directions</a></div>';
+  h+='<p class="mute">'+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+'. For planning only. Confirm boundaries on the ground and seasons in the current IDFG rules.</p>';
   $('p-spot').innerHTML=h;
+  $('peek').textContent=peek.join(' · ')||'Spot details';
   $('saveBtn').addEventListener('click',()=>{
     const unit=gf?gf.attributes.NAME:'';
-    const note=('Unit '+unit).trim();
-    const list=store.get();list.unshift({lat:+ll.lat.toFixed(5),lng:+ll.lng.toFixed(5),unit,note,t:Date.now()});store.set(list);renderSaved();
+    const list=ls.get('idhunt.spots',[]);list.unshift({lat:+ll.lat.toFixed(5),lng:+ll.lng.toFixed(5),unit,note:peek.join(' · '),t:Date.now()});ls.set('idhunt.spots',list);renderSaved();
     $('saveBtn').textContent='Saved';$('saveBtn').disabled=true;
   });
 }
 map.on('click',e=>inspect(e.latlng));
 
-// Saved spots
+// ---------- Saved spots ----------
 function renderSaved(){
-  const list=store.get();
+  const list=ls.get('idhunt.spots',[]);
   $('savedList').innerHTML=list.length?list.map((s,i)=>'<div class="card"><b>'+esc(s.unit?'Unit '+s.unit:'Spot')+'</b> <span class="mute">'+esc(new Date(s.t).toLocaleDateString())+'</span><br><input data-i="'+i+'" class="note" value="'+esc(s.note)+'" aria-label="Note" style="width:100%;height:44px;margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--ink)"><div class="row"><button class="btn" data-go="'+i+'">Show</button><button class="btn ghost" data-del="'+i+'">Delete</button></div></div>').join(''):'<p>No saved spots yet. Tap the map, then Save spot.</p>';
 }
 $('savedList').addEventListener('click',e=>{
-  const go=e.target.dataset.go,del=e.target.dataset.del,list=store.get();
-  if(go!==undefined){const s=list[+go];map.setView([s.lat,s.lng],12);inspect(L.latLng(s.lat,s.lng))}
-  if(del!==undefined){list.splice(+del,1);store.set(list);renderSaved()}
+  const go=e.target.dataset.go,del=e.target.dataset.del,list=ls.get('idhunt.spots',[]);
+  if(go!==undefined){const s=list[+go];map.setView([s.lat,s.lng],14);inspect(L.latLng(s.lat,s.lng))}
+  if(del!==undefined){list.splice(+del,1);ls.set('idhunt.spots',list);renderSaved()}
 });
-$('savedList').addEventListener('change',e=>{if(e.target.classList.contains('note')){const list=store.get();list[+e.target.dataset.i].note=e.target.value;store.set(list)}});
+$('savedList').addEventListener('change',e=>{if(e.target.classList.contains('note')){const list=ls.get('idhunt.spots',[]);list[+e.target.dataset.i].note=e.target.value;ls.set('idhunt.spots',list)}});
 renderSaved();
-
-// Location
-$('locBtn').addEventListener('click',()=>{try{map.locate({setView:true,maxZoom:13})}catch(e){}});
-map.on('locationfound',e=>inspect(e.latlng));
-map.on('locationerror',()=>{$('locBtn').textContent='Location blocked'});
+setSheet('closed');
 }
 </script>
 </body>
